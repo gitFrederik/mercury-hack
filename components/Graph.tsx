@@ -1,0 +1,115 @@
+"use client";
+/* eslint-disable react-hooks/refs, react-hooks/purity -- client-only canvas graph: node objects must persist across renders to keep their positions */
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import ForceGraph2D, { type ForceGraphMethods, type LinkObject, type NodeObject } from "react-force-graph-2d";
+import { genreColor } from "@/lib/colors";
+import type { Edge } from "@/lib/room";
+import type { Profile } from "@/lib/types";
+
+type N = NodeObject<{ id: string; name: string; genre: string; minutes: number; bornAt: number }>;
+type L = LinkObject<N, { score: number }>;
+
+export default function Graph({ profiles, edges }: { profiles: Profile[]; edges: Edge[] }) {
+  const ref = useRef<ForceGraphMethods<N, L> | undefined>(undefined);
+  const box = useRef<HTMLDivElement>(null);
+  const [size, setSize] = useState({ w: 800, h: 600 });
+  const nodes = useRef(new Map<string, N>());
+  const font = useRef("sans-serif");
+  const maxMin = Math.max(1, ...profiles.map((p) => p.minutes ?? 0));
+
+  useEffect(() => {
+    font.current = getComputedStyle(document.body).fontFamily || "sans-serif";
+  }, []);
+
+  useEffect(() => {
+    const el = box.current!;
+    const ro = new ResizeObserver(() => setSize({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Only rebuild graph data when the set of nodes or edges changes, so the layout doesn't reheat every poll.
+  const sig = profiles.map((p) => p.id + p.genre + p.minutes).join() + "|" + edges.map((e) => e.source + e.target + e.score.toFixed(2)).join();
+  const graphData = useMemo(() => {
+    const keep = new Map<string, N>();
+    const firstLoad = nodes.current.size === 0;
+    for (const p of profiles) {
+      const n = nodes.current.get(p.id) ?? {
+        id: p.id,
+        name: p.nickname,
+        genre: p.genre ?? "",
+        minutes: p.minutes ?? 0,
+        bornAt: firstLoad ? 0 : Date.now(),
+      };
+      n.name = p.nickname;
+      n.genre = p.genre ?? "";
+      n.minutes = p.minutes ?? 0;
+      keep.set(p.id, n);
+    }
+    nodes.current = keep;
+    return {
+      nodes: [...keep.values()],
+      links: edges.map((e) => ({ source: e.source, target: e.target, score: e.score })) as L[],
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
+
+  useEffect(() => {
+    const fg = ref.current;
+    if (!fg) return;
+    fg.d3Force("charge")?.strength(-220);
+    fg.d3Force("link")?.distance((l: L) => 140 - 100 * (l.score ?? 0));
+    const t = setTimeout(() => fg.zoomToFit(800, 90), 1200);
+    return () => clearTimeout(t);
+  }, [graphData]);
+
+  return (
+    <div ref={box} className="absolute inset-0">
+      <ForceGraph2D<N, L>
+        ref={ref}
+        width={size.w}
+        height={size.h}
+        graphData={graphData}
+        backgroundColor="rgba(0,0,0,0)"
+        cooldownTime={6000}
+        linkColor={(l) => `rgba(255,255,255,${0.08 + 0.6 * (l.score ?? 0)})`}
+        linkWidth={(l) => 0.5 + 6 * (l.score ?? 0)}
+        nodeCanvasObject={(node, ctx, scale) => {
+          const r = 5 + 9 * Math.sqrt((node.minutes || 0) / maxMin);
+          const color = genreColor(node.genre);
+          const age = Date.now() - node.bornAt;
+          if (node.bornAt && age < 6000) {
+            const k = (age % 1500) / 1500;
+            ctx.beginPath();
+            ctx.arc(node.x!, node.y!, r + 4 + k * 28, 0, 2 * Math.PI);
+            ctx.strokeStyle = `rgba(255,255,255,${0.8 * (1 - k)})`;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+          }
+          ctx.beginPath();
+          ctx.arc(node.x!, node.y!, r, 0, 2 * Math.PI);
+          ctx.fillStyle = color;
+          ctx.shadowColor = color;
+          ctx.shadowBlur = 18;
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          const fs = 16 / scale;
+          ctx.font = `700 ${fs}px ${font.current}`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "top";
+          ctx.fillStyle = "#fff";
+          ctx.fillText(node.name, node.x!, node.y! + r + 3);
+        }}
+        nodePointerAreaPaint={(node, color, ctx) => {
+          ctx.fillStyle = color;
+          ctx.beginPath();
+          ctx.arc(node.x!, node.y!, 14, 0, 2 * Math.PI);
+          ctx.fill();
+        }}
+        autoPauseRedraw={false}
+        onEngineStop={() => ref.current?.zoomToFit(800, 90)}
+      />
+    </div>
+  );
+}

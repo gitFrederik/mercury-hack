@@ -1,36 +1,35 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Wrapped Twins
 
-## Getting Started
+Upload your Spotify Wrapped screenshot, Mercura Parser turns it into JSON, and the room gets matched live:
+your **Twin**, your **Nemesis**, a projector **wall** with a taste graph, Room Wrapped stats and superlatives.
 
-First, run the development server:
+## Run locally
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+pnpm install
+open -a Docker
+supabase start            # personal local project "wrapped-twins", ports 553xx
+cp .env.example .env.local  # fill MERCURA_API_KEY + keys printed by `supabase status`
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- `/` phone upload, `/me/[id]` your result, `/wall` projector view (QR code points to `/`)
+- Admin (header `x-admin-secret: $ADMIN_SECRET`):
+  `curl -X POST localhost:3000/api/admin -H "x-admin-secret: …" -d '{"action":"seed"}'`
+  Actions: `seed` (15 fake people), `clear-seed`, `retry-failed`, `reset` (wipe everything)
+- Test the parser alone: `npx tsx --env-file=.env.local scripts/parse-sample.mts path/to/wrapped.jpg`
+- Tests: `npx vitest run`
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## How it works
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+- `lib/mercura.ts`: `POST /v1/parse` with a JSON Schema, then poll `GET /v1/parse/{id}` (~17s per screenshot).
+- Mercura allows **2 active jobs per key**, so uploads go into a Postgres queue (`profiles.status`).
+  `lib/pump.ts` advances it whenever someone polls `/api/room` or `/api/profile/[id]` (no cron needed);
+  `claim_next()` in the migration claims rows atomically.
+  Throughput is ~7 screenshots/minute. If parsing fails, the user can type their stats in instead.
+- `lib/match.ts`: rank-weighted overlap of artists (45%) and songs (25%), genre (20%), minutes (10%).
+- `lib/room.ts`: room aggregates, graph edges, superlatives.
 
-## Learn More
+## Deploy (Vercel)
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Needs a hosted Supabase project: run the migration in `supabase/migrations`, then set the env vars above in Vercel.
