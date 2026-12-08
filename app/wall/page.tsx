@@ -23,8 +23,9 @@ const ROTATE_MS = 12000;
 function useRoom() {
   const [room, setRoom] = useState<Room | null>(null);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [lastOk, setLastOk] = useState(() => Date.now());
-  const [now, setNow] = useState(() => Date.now());
+  // Start at 0 and read the clock only in effects: Date.now() during render breaks the prerender.
+  const [lastOk, setLastOk] = useState(0);
+  const [now, setNow] = useState(0);
   const seen = useRef<Set<string> | null>(null);
 
   useEffect(() => {
@@ -60,7 +61,10 @@ function useRoom() {
         setLastOk(Date.now());
       } catch {}
     }
-    const first = setTimeout(load, 0);
+    const first = setTimeout(() => {
+      setLastOk((t) => t || Date.now()); // the 10s staleness window starts at mount
+      load();
+    }, 0);
     const t = setInterval(load, 2000);
     const tick = setInterval(() => setNow(Date.now()), 1000);
     return () => {
