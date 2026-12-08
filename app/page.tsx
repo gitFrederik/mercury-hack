@@ -165,6 +165,17 @@ export default function Upload() {
             Parsed with the Mercura Parser API. Only your nickname and music stats are shown publicly.
           </p>
         </form>
+
+        <Link
+          href="/wall"
+          className="card flex items-center justify-between gap-3 px-5 py-4 min-h-14 font-semibold active:scale-95 transition pop-in"
+        >
+          <span>
+            <span className="block">Just looking? See the live dashboard</span>
+            <span className="block text-xs font-normal text-zinc-400">Room stats, taste graph and superlatives, no upload needed</span>
+          </span>
+          <span className="text-pop text-xl" aria-hidden>→</span>
+        </Link>
       </div>
       <MobileNav active="you" />
     </main>
