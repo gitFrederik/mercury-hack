@@ -68,7 +68,7 @@ export default function Upload() {
       <div className="w-full max-w-md flex flex-col gap-6">
         <header className="pop-in">
           <p className="text-pop font-mono text-sm tracking-widest uppercase">Live at the hackathon</p>
-          <h1 className="text-5xl font-black leading-none mt-2">
+          <h1 className="text-5xl sm:text-6xl font-black leading-none mt-2">
             Wrapped
             <br />
             <span className="text-hot">Twins</span>
@@ -133,7 +133,7 @@ export default function Upload() {
               <input
                 ref={fileRef}
                 type="file"
-                accept="image/png,image/jpeg,image/webp,image/*"
+                accept="image/*"
                 aria-describedby="wrapped-help"
                 className="absolute inset-0 opacity-0 cursor-pointer"
                 onChange={(e) => {

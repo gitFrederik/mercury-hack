@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { MobileNav } from "@/components/MobileNav";
 import { useEnterClass, useIsMobile, useSwipeNav, useYouHref } from "@/lib/client/swipe";
 import { genreColor } from "@/lib/colors";
-import { twinAndNemesis } from "@/lib/match";
+import { buildContext, twinAndNemesis } from "@/lib/match";
 import type { Edge, RoomStats } from "@/lib/room";
 import type { Profile } from "@/lib/types";
 
@@ -14,10 +14,10 @@ const Graph = dynamic(() => import("@/components/Graph"), { ssr: false });
 
 type Room = { profiles: Profile[]; queue: { queued: number; parsing: number }; stats: RoomStats; edges: Edge[] };
 type Toast = { key: string; text: string };
-type PanelId = "wrapped" | "artists" | "superlatives" | "genres";
+type PanelId = "wrapped" | "artists" | "duos" | "superlatives" | "leaderboard" | "genres";
 
 const noop = () => () => {};
-const PANELS: PanelId[] = ["wrapped", "artists", "superlatives", "genres"];
+const PANELS: PanelId[] = ["wrapped", "artists", "duos", "superlatives", "leaderboard", "genres"];
 const ROTATE_MS = 12000;
 
 function useRoom() {
@@ -40,8 +40,9 @@ function useRoom() {
         if (seen.current) {
           const fresh = done.filter((p) => !seen.current!.has(p.id));
           if (fresh.length) {
+            const ctx = buildContext(done);
             const items = fresh.map((p) => {
-              const { twin } = twinAndNemesis(p, done);
+              const { twin } = twinAndNemesis(p, done, ctx);
               return {
                 key: p.id,
                 text: twin
@@ -97,7 +98,12 @@ function ProjectorWall({ room, toasts, stale }: Data) {
   const done = room?.profiles.filter((p) => p.status === "done") ?? [];
   const pending = room?.profiles.filter((p) => p.status === "queued" || p.status === "parsing") ?? [];
   const s = room?.stats;
-  const active = PANELS.filter((p) => p !== "superlatives" || (s?.superlatives.length ?? 0) > 0);
+  const active = PANELS.filter(
+    (p) =>
+      (p !== "superlatives" || (s?.superlatives.length ?? 0) > 0) &&
+      (p !== "duos" || (s?.duos.length ?? 0) > 0) &&
+      (p !== "leaderboard" || (s?.leaderboard.length ?? 0) > 0),
+  );
   const current = active[panel % active.length];
   const host = url.replace(/^https?:\/\//, "");
 
@@ -109,7 +115,8 @@ function ProjectorWall({ room, toasts, stale }: Data) {
             Wrapped <span className="text-hot">Twins</span>
           </h1>
           <p className="text-zinc-200 mt-2 text-xl">
-            <span className="text-pop text-4xl font-black">{done.length}</span> people · lines = shared taste
+            <span className="text-pop text-4xl font-black">{done.length}</span> people · solid line = shared artist/song ·
+            dashed = similar taste
           </p>
         </div>
         {done.length > 0 ? (
@@ -192,7 +199,9 @@ const SLIDE_LABEL: Record<(typeof SLIDES)[number], string> = {
   graph: "Graph",
   wrapped: "Wrapped",
   artists: "Artists",
+  duos: "Duos",
   superlatives: "Awards",
+  leaderboard: "Minutes",
   genres: "Genres",
 };
 
@@ -296,6 +305,7 @@ function Panel({ id, s, limit }: { id: PanelId; s: RoomStats; limit: number }) {
           <p className="text-6xl font-black text-sun">{s.years.toFixed(1)} years</p>
           <p className="text-zinc-300">{s.totalMinutes.toLocaleString("en-US")} minutes of music</p>
         </div>
+        <p className="text-zinc-300 -mt-2">{s.distinctArtists} different artists in the room</p>
         <ul className="space-y-2 text-lg">
           {s.funFacts.map((f) => (
             <li key={f}>✦ {f}</li>
@@ -323,6 +333,42 @@ function Panel({ id, s, limit }: { id: PanelId; s: RoomStats; limit: number }) {
         ))}
       </div>
     );
+  if (id === "duos")
+    return (
+      <div className="flex flex-col gap-3">
+        <p className={label}>Artists that go together</p>
+        {s.duos.length === 0 && <p className="text-zinc-400">Need a few more people…</p>}
+        {s.duos.slice(0, limit).map((d) => (
+          <div key={d.a + d.b} className="flex items-center gap-3">
+            <p className="flex-1 text-lg font-bold min-w-0 truncate">
+              {d.a} <span className="text-hot">+</span> {d.b}
+            </p>
+            <span className="text-zinc-300 shrink-0">{d.count} fans</span>
+          </div>
+        ))}
+        <p className="text-zinc-400 text-base mt-2">Same people love both. That&apos;s how dashed lines are made.</p>
+      </div>
+    );
+  if (id === "leaderboard")
+    return (
+      <div className="flex flex-col gap-3">
+        <p className={label}>Minutes leaderboard</p>
+        {s.leaderboard.map((l, i) => (
+          <div key={l.who + i} className="flex items-center gap-3">
+            <span className="w-8 text-2xl">{["🥇", "🥈", "🥉", "4", "5"][i]}</span>
+            <div className="flex-1 min-w-0">
+              <div className="flex justify-between gap-2 text-lg font-bold">
+                <span className="truncate">{l.who}</span>
+                <span className="text-sun tabular-nums">{l.minutes.toLocaleString("en-US")}</span>
+              </div>
+              <div className="h-2 rounded bg-white/10">
+                <div className="h-full rounded bg-sun" style={{ width: `${(l.minutes / s.leaderboard[0].minutes) * 100}%` }} />
+              </div>
+            </div>
+          </div>
+        ))}
+      </div>
+    );
   if (id === "superlatives")
     return (
       <div className="flex flex-col gap-4">
@@ -343,6 +389,19 @@ function Panel({ id, s, limit }: { id: PanelId; s: RoomStats; limit: number }) {
   return (
     <div className="flex flex-col gap-3">
       <p className={label}>Genres in the room</p>
+      <div className="flex h-4 rounded-full overflow-hidden mb-2">
+        {s.families.map((f) => (
+          <div key={f.name} title={f.name} style={{ width: `${(f.count / s.people) * 100}%`, background: genreColor(f.name) }} />
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-base text-zinc-300 mb-2">
+        {s.families.map((f) => (
+          <span key={f.name}>
+            <span className="inline-block size-2.5 rounded-full mr-1.5" style={{ background: genreColor(f.name) }} />
+            {f.name} {Math.round((f.count / s.people) * 100)}%
+          </span>
+        ))}
+      </div>
       {s.genres.slice(0, limit).map((g) => (
         <div key={g.name} className="flex items-center gap-3">
           <span className="size-4 rounded-full shrink-0" style={{ background: genreColor(g.name) }} />
@@ -350,7 +409,7 @@ function Panel({ id, s, limit }: { id: PanelId; s: RoomStats; limit: number }) {
           <span className="text-zinc-300">{Math.round((g.count / s.people) * 100)}%</span>
         </div>
       ))}
-      <p className="text-zinc-400 text-base mt-2">Node colour = genre, size = minutes listened</p>
+      <p className="text-zinc-400 text-base mt-2">Bar = genre families. Node colour = genre, size = minutes listened</p>
     </div>
   );
 }
