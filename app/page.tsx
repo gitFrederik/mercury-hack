@@ -1,8 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { downscale } from "@/lib/client/image";
+
+const noop = () => () => {};
 
 export default function Upload() {
   const router = useRouter();
@@ -11,6 +13,7 @@ export default function Upload() {
   const [preview, setPreview] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const lastId = useSyncExternalStore(noop, () => localStorage.getItem("wt:last"), () => null);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -35,11 +38,11 @@ export default function Upload() {
   }
 
   return (
-    <main className="bg-aurora flex-1 flex flex-col items-center px-5 py-10">
+    <main className="bg-aurora flex-1 flex flex-col items-center px-4 pt-[max(2rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))]">
       <div className="w-full max-w-md flex flex-col gap-6">
         <header className="pop-in">
           <p className="text-pop font-mono text-sm tracking-widest uppercase">Live at the hackathon</p>
-          <h1 className="text-5xl font-black leading-none mt-2">
+          <h1 className="text-5xl sm:text-6xl font-black leading-none mt-2">
             Wrapped
             <br />
             <span className="text-hot">Twins</span>
@@ -58,6 +61,8 @@ export default function Upload() {
               onChange={(e) => setNickname(e.target.value)}
               maxLength={24}
               placeholder="e.g. bassboi"
+              autoComplete="nickname"
+              enterKeyHint="next"
               className="rounded-xl bg-black/40 border border-white/15 px-4 py-3 text-lg outline-none focus:border-pop"
             />
           </label>
@@ -75,7 +80,7 @@ export default function Upload() {
             )}
             <input
               type="file"
-              accept="image/png,image/jpeg,image/webp,image/*"
+              accept="image/*"
               className="absolute inset-0 opacity-0 cursor-pointer"
               onChange={(e) => {
                 const f = e.target.files?.[0] ?? null;
@@ -93,6 +98,11 @@ export default function Upload() {
           >
             {busy ? "Uploading…" : "Find my twin →"}
           </button>
+          {lastId && (
+            <a href={`/me/${lastId}`} className="text-center text-sm text-zinc-300 underline py-1">
+              Already uploaded? See your result
+            </a>
+          )}
           <p className="text-xs text-zinc-500 text-center">
             Parsed with the Mercura Parser API. Only your nickname and music stats are shown publicly.
           </p>

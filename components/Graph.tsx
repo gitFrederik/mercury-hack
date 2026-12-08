@@ -8,7 +8,7 @@ import type { Edge } from "@/lib/room";
 import type { Profile } from "@/lib/types";
 
 type N = NodeObject<{ id: string; name: string; genre: string; minutes: number; bornAt: number }>;
-type L = LinkObject<N, { score: number }>;
+type L = LinkObject<N, { score: number; similar: boolean }>;
 
 export default function Graph({ profiles, edges }: { profiles: Profile[]; edges: Edge[] }) {
   const ref = useRef<ForceGraphMethods<N, L> | undefined>(undefined);
@@ -17,6 +17,7 @@ export default function Graph({ profiles, edges }: { profiles: Profile[]; edges:
   const nodes = useRef(new Map<string, N>());
   const font = useRef("sans-serif");
   const maxMin = Math.max(1, ...profiles.map((p) => p.minutes ?? 0));
+  const pad = size.w < 700 ? 30 : 90;
 
   useEffect(() => {
     font.current = getComputedStyle(document.body).fontFamily || "sans-serif";
@@ -50,7 +51,7 @@ export default function Graph({ profiles, edges }: { profiles: Profile[]; edges:
     nodes.current = keep;
     return {
       nodes: [...keep.values()],
-      links: edges.map((e) => ({ source: e.source, target: e.target, score: e.score })) as L[],
+      links: edges.map((e) => ({ source: e.source, target: e.target, score: e.score, similar: e.similar })) as L[],
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sig]);
@@ -58,11 +59,21 @@ export default function Graph({ profiles, edges }: { profiles: Profile[]; edges:
   useEffect(() => {
     const fg = ref.current;
     if (!fg) return;
-    fg.d3Force("charge")?.strength(-220);
-    fg.d3Force("link")?.distance((l: L) => 140 - 100 * (l.score ?? 0));
-    const t = setTimeout(() => fg.zoomToFit(800, 90), 1200);
+    // Spread clusters so names stay readable, but cap repulsion so loners don't drift off-screen
+    fg.d3Force("charge")?.strength(-260).distanceMax(380);
+    fg.d3Force("link")?.distance((l: L) => 55 + 150 * (1 - (l.score ?? 0)));
+    fg.d3ReheatSimulation();
+    const t = setTimeout(() => fg.zoomToFit(800, pad), 1200);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [graphData]);
+
+  // Refit whenever the container size changes (phone rotation, projector resize, first measure)
+  useEffect(() => {
+    const t = setTimeout(() => ref.current?.zoomToFit(400, pad), 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [size.w, size.h]);
 
   return (
     <div ref={box} className="absolute inset-0">
@@ -73,7 +84,10 @@ export default function Graph({ profiles, edges }: { profiles: Profile[]; edges:
         graphData={graphData}
         backgroundColor="rgba(0,0,0,0)"
         cooldownTime={6000}
-        linkColor={(l) => `rgba(255,255,255,${0.08 + 0.6 * (l.score ?? 0)})`}
+        linkColor={(l) =>
+          l.similar ? `rgba(255,79,163,${0.25 + 0.5 * (l.score ?? 0)})` : `rgba(255,255,255,${0.08 + 0.6 * (l.score ?? 0)})`
+        }
+        linkLineDash={(l) => (l.similar ? [4, 4] : null)}
         linkWidth={(l) => 0.5 + 6 * (l.score ?? 0)}
         nodeCanvasObject={(node, ctx, scale) => {
           const r = 5 + 9 * Math.sqrt((node.minutes || 0) / maxMin);
@@ -94,7 +108,7 @@ export default function Graph({ profiles, edges }: { profiles: Profile[]; edges:
           ctx.shadowBlur = 18;
           ctx.fill();
           ctx.shadowBlur = 0;
-          const fs = 16 / scale;
+          const fs = (size.w < 700 ? 12 : 16) / scale;
           ctx.font = `700 ${fs}px ${font.current}`;
           ctx.textAlign = "center";
           ctx.textBaseline = "top";
@@ -108,7 +122,7 @@ export default function Graph({ profiles, edges }: { profiles: Profile[]; edges:
           ctx.fill();
         }}
         autoPauseRedraw={false}
-        onEngineStop={() => ref.current?.zoomToFit(800, 90)}
+        onEngineStop={() => ref.current?.zoomToFit(800, pad)}
       />
     </div>
   );

@@ -38,7 +38,8 @@ export function EditForm({
     onSaved();
   }
 
-  const input = "w-full rounded-lg bg-black/40 border border-white/15 px-3 py-2 outline-none focus:border-pop";
+  // text-base (16px) stops iOS Safari from zooming into the field on focus
+  const input = "w-full min-w-0 rounded-lg bg-black/40 border border-white/15 px-3 py-2.5 text-base outline-none focus:border-pop";
   return (
     <form onSubmit={save} className="flex flex-col gap-3 text-sm">
       <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
@@ -58,7 +59,7 @@ export function EditForm({
         </div>
         <label className="flex flex-col gap-1.5">
           <span className="text-zinc-400">Minutes</span>
-          <input className={input} inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
+          <input className={input} inputMode="numeric" pattern="[0-9,.]*" value={minutes} onChange={(e) => setMinutes(e.target.value)} />
         </label>
         <label className="flex flex-col gap-1.5">
           <span className="text-zinc-400">Top Genre</span>

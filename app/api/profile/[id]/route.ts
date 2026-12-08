@@ -1,7 +1,8 @@
 import { after } from "next/server";
 import { allProfiles, db, PUBLIC_COLS } from "@/lib/db";
-import { twinAndNemesis } from "@/lib/match";
+import { buildContext, twinAndNemesis } from "@/lib/match";
 import { pump } from "@/lib/pump";
+import { personalStats } from "@/lib/stats";
 import type { Profile } from "@/lib/types";
 
 export async function GET(_req: Request, ctx: RouteContext<"/api/profile/[id]">) {
@@ -14,7 +15,9 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/profile/[id]">)
   const queued = profiles.filter((p) => p.status === "queued");
   const queuePosition = me.status === "queued" ? queued.findIndex((p) => p.id === id) + 1 : 0;
   const done = profiles.filter((p) => p.status === "done");
-  const { twin, nemesis } = me.status === "done" ? twinAndNemesis(me, done) : { twin: null, nemesis: null };
+  const room = buildContext(done);
+  const isDone = me.status === "done";
+  const { twin, nemesis, ranked } = isDone ? twinAndNemesis(me, done, room) : { twin: null, nemesis: null, ranked: [] };
 
   return Response.json({
     profile: me,
@@ -23,6 +26,9 @@ export async function GET(_req: Request, ctx: RouteContext<"/api/profile/[id]">)
     roomSize: done.length,
     twin,
     nemesis,
+    // Top matches after the twin, so you see more people than just one
+    matches: ranked.slice(1, 6),
+    stats: isDone ? personalStats(me, done, room) : null,
   });
 }
 
