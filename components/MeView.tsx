@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { EditForm } from "@/components/EditForm";
 import { ProfileCard } from "@/components/ProfileCard";
 import type { Match, Profile } from "@/lib/types";
@@ -22,19 +22,43 @@ const noop = () => () => {};
 export default function MeView() {
   const { id } = useParams<{ id: string }>();
   const [data, setData] = useState<Data | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Only a 404 is fatal (profile deleted). Anything else is treated as transient.
+  const [fatal, setFatal] = useState<string | null>(null);
+  const [offline, setOffline] = useState(false);
   const token = useSyncExternalStore(
     noop,
     () => localStorage.getItem(`wt:${id}`),
     () => null,
   );
   const [editing, setEditing] = useState(false);
+  // Request sequencing: a slow, older response must never overwrite a newer one.
+  const sent = useRef(0);
+  const applied = useRef(0);
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/profile/${id}`, { cache: "no-store" });
-    const j = await res.json();
-    if (!res.ok) setError(j.error ?? "Error");
-    else setData(j);
+    if (typeof document !== "undefined" && document.hidden) return;
+    const seq = ++sent.current;
+    try {
+      const res = await fetch(`/api/profile/${id}`, {
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      });
+      const j = await res.json().catch(() => null);
+      if (seq < applied.current) return;
+      applied.current = seq;
+      if (res.ok && j?.profile) {
+        setData(j);
+        setFatal(null);
+        setOffline(false);
+      } else if (res.status === 404) {
+        setFatal(j?.error ?? "Not found");
+      } else {
+        setOffline(true);
+      }
+    } catch {
+      // Network error, timeout or abort: keep the last good data and retry on the next tick.
+      if (seq >= applied.current) setOffline(true);
+    }
   }, [id]);
 
   const status = data?.profile.status;
@@ -47,8 +71,25 @@ export default function MeView() {
     };
   }, [load, status]);
 
-  if (error) return <Shell><p className="text-hot">{error}</p></Shell>;
-  if (!data) return <Shell><Spinner label="Loading…" /></Shell>;
+  // Phones pause timers when locked or backgrounded: refresh right away on return.
+  useEffect(() => {
+    const refresh = () => {
+      if (!document.hidden) load();
+    };
+    document.addEventListener("visibilitychange", refresh);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    window.addEventListener("pageshow", refresh);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+      window.removeEventListener("pageshow", refresh);
+    };
+  }, [load]);
+
+  if (fatal) return <Shell><p className="text-hot">{fatal}</p></Shell>;
+  if (!data) return <Shell><Spinner label={offline ? "Reconnecting…" : "Loading…"} /></Shell>;
 
   const { profile, twin, nemesis } = data;
 
@@ -57,6 +98,7 @@ export default function MeView() {
       <header>
         <p className="text-zinc-400 text-sm">Hey</p>
         <h1 className="text-4xl font-black">{profile.nickname}</h1>
+        {offline && <p className="text-xs text-zinc-500 mt-1">Connection lost, reconnecting…</p>}
       </header>
 
       {profile.status === "queued" && (
