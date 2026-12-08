@@ -156,5 +156,18 @@ export function computeRoom(profiles: Profile[]) {
     superlatives,
     funFacts,
   };
-  return { stats, edges };
+  return { stats, edges: strongest(edges, n > 40 ? 2 : n > 15 ? 3 : 6) };
+}
+
+/** Keep only each person's K strongest links so big rooms don't turn into a hairball. */
+function strongest(edges: Edge[], k: number): Edge[] {
+  const byNode = new Map<string, Edge[]>();
+  for (const e of edges)
+    for (const id of [e.source, e.target]) {
+      if (!byNode.has(id)) byNode.set(id, []);
+      byNode.get(id)!.push(e);
+    }
+  const kept = new Set<Edge>();
+  for (const list of byNode.values()) list.sort((a, b) => b.score - a.score).slice(0, k).forEach((e) => kept.add(e));
+  return [...kept];
 }

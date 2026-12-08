@@ -10,7 +10,7 @@ import type { Profile } from "@/lib/types";
 type N = NodeObject<{ id: string; name: string; genre: string; minutes: number; bornAt: number }>;
 type L = LinkObject<N, { score: number }>;
 
-export default function Graph({ profiles, edges }: { profiles: Profile[]; edges: Edge[] }) {
+export default function Graph({ profiles, edges, compact = false }: { profiles: Profile[]; edges: Edge[]; compact?: boolean }) {
   const ref = useRef<ForceGraphMethods<N, L> | undefined>(undefined);
   const box = useRef<HTMLDivElement>(null);
   const [size, setSize] = useState({ w: 800, h: 600 });
@@ -60,9 +60,9 @@ export default function Graph({ profiles, edges }: { profiles: Profile[]; edges:
     if (!fg) return;
     fg.d3Force("charge")?.strength(-220);
     fg.d3Force("link")?.distance((l: L) => 140 - 100 * (l.score ?? 0));
-    const t = setTimeout(() => fg.zoomToFit(800, 90), 1200);
+    const t = setTimeout(() => fg.zoomToFit(800, compact ? 40 : 120), 1200);
     return () => clearTimeout(t);
-  }, [graphData]);
+  }, [graphData, compact]);
 
   return (
     <div ref={box} className="absolute inset-0">
@@ -79,7 +79,7 @@ export default function Graph({ profiles, edges }: { profiles: Profile[]; edges:
           const r = 5 + 9 * Math.sqrt((node.minutes || 0) / maxMin);
           const color = genreColor(node.genre);
           const age = Date.now() - node.bornAt;
-          if (node.bornAt && age < 6000) {
+          if (node.bornAt && age < 10000) {
             const k = (age % 1500) / 1500;
             ctx.beginPath();
             ctx.arc(node.x!, node.y!, r + 4 + k * 28, 0, 2 * Math.PI);
@@ -91,15 +91,23 @@ export default function Graph({ profiles, edges }: { profiles: Profile[]; edges:
           ctx.arc(node.x!, node.y!, r, 0, 2 * Math.PI);
           ctx.fillStyle = color;
           ctx.shadowColor = color;
-          ctx.shadowBlur = 18;
+          const big = profiles.length > 35;
+          ctx.shadowBlur = big ? 0 : 18;
           ctx.fill();
           ctx.shadowBlur = 0;
-          const fs = 16 / scale;
-          ctx.font = `700 ${fs}px ${font.current}`;
+          const fresh = node.bornAt && age < 15000;
+          if (big && !fresh && r <= 10) return;
+          const label = node.name.length > 12 ? node.name.slice(0, 11) + "…" : node.name;
+          const fs = (compact ? 13 : fresh ? 28 : 18) / scale;
+          ctx.font = `800 ${fs}px ${font.current}`;
           ctx.textAlign = "center";
           ctx.textBaseline = "top";
+          ctx.lineJoin = "round";
+          ctx.lineWidth = 4 / scale;
+          ctx.strokeStyle = "rgba(0,0,0,.85)";
+          ctx.strokeText(label, node.x!, node.y! + r + 3);
           ctx.fillStyle = "#fff";
-          ctx.fillText(node.name, node.x!, node.y! + r + 3);
+          ctx.fillText(label, node.x!, node.y! + r + 3);
         }}
         nodePointerAreaPaint={(node, color, ctx) => {
           ctx.fillStyle = color;
@@ -108,7 +116,10 @@ export default function Graph({ profiles, edges }: { profiles: Profile[]; edges:
           ctx.fill();
         }}
         autoPauseRedraw={false}
-        onEngineStop={() => ref.current?.zoomToFit(800, 90)}
+        onEngineStop={() => ref.current?.zoomToFit(800, compact ? 40 : 120)}
+        enableZoomInteraction={!compact}
+        enablePanInteraction={!compact}
+        enableNodeDrag={!compact}
       />
     </div>
   );

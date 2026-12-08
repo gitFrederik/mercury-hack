@@ -43,3 +43,74 @@ body {
 .pop-in {
   animation: pop-in 0.5s cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
 }
+
+/* Page slide-in after a swipe between views (mobile). */
+@keyframes enter-from-right {
+  from {
+    opacity: 0.4;
+    transform: translateX(40%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes enter-from-left {
+  from {
+    opacity: 0.4;
+    transform: translateX(-40%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.enter-from-right {
+  animation: enter-from-right 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.enter-from-left {
+  animation: enter-from-left 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop-in,
+  .enter-from-right,
+  .enter-from-left {
+    animation: none;
+  }
+}
+
+@keyframes fill {
+  from {
+    width: 5%;
+  }
+  to {
+    width: 95%;
+  }
+}
+.fill-bar {
+  animation: fill 17s ease-out forwards;
+}
+
+/* Projector: scale every rem with the viewport so text is readable from the back. */
+html:has(.wall-root) {
+  font-size: clamp(14px, min(1.2vw, 2.1vh), 30px);
+}
+@keyframes panel-progress {
+  from {
+    width: 0;
+  }
+  to {
+    width: 100%;
+  }
+}
+.panel-progress {
+  animation: panel-progress 12s linear both;
+}
