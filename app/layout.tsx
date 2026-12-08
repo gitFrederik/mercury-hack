@@ -10,7 +10,7 @@ export const metadata: Metadata = {
   description: "Upload your Wrapped. Find your music twin. Meet your nemesis.",
 };
 
-export const viewport: Viewport = { themeColor: "#0b0b0f" };
+export const viewport: Viewport = { themeColor: "#0b0b0f", viewportFit: "cover" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
